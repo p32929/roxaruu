@@ -268,8 +268,6 @@ pub struct App {
     /// Hidden at the last frame (another Space, minimized): coming back is
     /// noticed (`came_back`).
     was_hidden: bool,
-    /// Redraw until then, after coming back (`came_back`).
-    pub(crate) redraw_until: Option<Instant>,
     /// Looks at the open files on disk so far (tests wait for the next one).
     pub(crate) file_checks: u64,
     /// Set once unsaved work is dealt with, so the window may really close.
@@ -364,7 +362,6 @@ impl App {
             notify_answer: Default::default(),
             last_file_check: Instant::now(),
             was_hidden: false,
-            redraw_until: None,
             file_checks: 0,
             allow_close: false,
             palette: None,
@@ -574,20 +571,7 @@ impl App {
         // what ran meanwhile has to show.
         if !self.remote_pass && self.came_back(ctx) {
             self.last_file_check = Instant::now() - Duration::from_secs(5);
-            // While hidden, macOS gives the window no surface and its frames
-            // are skipped (no work while away). The frame asked for on coming
-            // back can be skipped too, if the surface isn't ready that moment,
-            // and nothing asks for another: the old picture stayed until the
-            // mouse moved. A few more, briefly, make sure one draws.
-            self.redraw_until = Some(Instant::now() + Duration::from_millis(600));
-            tracing::debug!("back to the window: redrawing");
-        }
-        if let Some(until) = self.redraw_until {
-            if Instant::now() < until {
-                ctx.request_repaint_after(Duration::from_millis(100));
-            } else {
-                self.redraw_until = None;
-            }
+            tracing::debug!("back to the window");
         }
         self.poll_file_changes();
         // Shells that exited (`exit`, ^D) close their terminal; the last one

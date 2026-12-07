@@ -2145,49 +2145,42 @@ fn headless_notifications_first_run() {
 }
 
 /// Back to the window — from another Space (it was covered), minimized, or
-/// another app (it gets the keyboard back) — it redraws a few times, so
-/// what ran meanwhile shows even if the first frame finds no surface ready.
-/// Hidden, it asks for nothing.
+/// another app (it gets the keyboard back) — the open files are looked at
+/// at once. (A picture the GPU drops is drawn again by `surface`.) Hidden,
+/// it asks for nothing.
 #[test]
 #[ignore]
-fn headless_redraws_on_coming_back() {
+fn headless_looks_at_files_on_coming_back() {
     let mut h = harness(None);
     h.run();
-    let viewport = |h: &mut Harness<'static, Root>| h.input_mut().viewports.entry(egui::ViewportId::ROOT).or_default().clone();
     let set = |h: &mut Harness<'static, Root>, occluded: bool, minimized: bool| {
         let v = h.input_mut().viewports.entry(egui::ViewportId::ROOT).or_default();
         v.occluded = Some(occluded);
         v.minimized = Some(minimized);
     };
-    let _ = viewport(&mut h);
-    // Away: covered, then minimized. Nothing asked for.
+    // Away: covered, then minimized. Nothing looked at.
+    let mut seen = app(&h).file_checks;
     set(&mut h, true, false);
     h.step();
-    assert!(app(&h).redraw_until.is_none(), "hidden: no frames asked for");
     set(&mut h, false, true);
     h.step();
-    assert!(app(&h).redraw_until.is_none());
-    // Seen again: a few frames, briefly.
+    assert_eq!(app(&h).file_checks, seen, "hidden: no looking");
+    // Seen again.
     set(&mut h, false, false);
     h.step();
-    assert!(app(&h).redraw_until.is_some(), "un-minimized: redraws");
-    let stuck = Stuck::new(r##"app(&h).redraw_until.is_some()"##);
-    while app(&h).redraw_until.is_some() {
-        stuck.check();
-        h.step();
-        std::thread::sleep(std::time::Duration::from_millis(50));
-    }
+    assert!(app(&h).file_checks > seen, "un-minimized: looks");
     // Back from another Space: covered, then not.
+    seen = app(&h).file_checks;
     set(&mut h, true, false);
     h.step();
     set(&mut h, false, false);
     h.step();
-    assert!(app(&h).redraw_until.is_some(), "uncovered: redraws");
+    assert!(app(&h).file_checks > seen, "uncovered: looks");
     // The keyboard back from another app.
-    h.state_mut().0.redraw_until = None;
+    seen = app(&h).file_checks;
     h.event(Event::WindowFocused(true));
     h.step();
-    assert!(app(&h).redraw_until.is_some(), "focused again: redraws");
+    assert!(app(&h).file_checks > seen, "focused again: looks");
 }
 
 /// Right-click in a terminal: just Copy (what's selected) and Paste.

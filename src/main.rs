@@ -37,6 +37,7 @@ mod remote;
 mod search;
 mod session;
 mod syntax;
+mod surface;
 mod sys;
 mod termbridge;
 mod terminal;
@@ -260,6 +261,7 @@ fn main() -> eframe::Result {
                 let a = rs.adapter.get_info();
                 tracing::info!(gpu = %a.name, backend = ?a.backend, driver = %a.driver_info, "graphics");
             }
+            surface::set_context(&cc.egui_ctx);
             sys::quit_closes_the_window();
             sys::window_menu();
             // The detached copy's launcher has already exited: come to the
@@ -652,6 +654,8 @@ impl Root {
 /// software DirectX (WARP), which needs no GPU driver at all.
 fn wgpu_options(safe: bool) -> egui_wgpu::WgpuConfiguration {
     let mut config = egui_wgpu::WgpuConfiguration::default();
+    // A picture the GPU throws away (macOS, covered) is drawn again.
+    config.on_surface_status = surface::on_surface_status(config.on_surface_status.clone());
     // The safe way off Windows and macOS (Metal always works there): OpenGL,
     // which Mesa draws in software if the GPU's own driver can't.
     if safe
@@ -698,6 +702,7 @@ impl eframe::App for Root {
     /// access draws the browser's copy of the window from here.
     fn logic(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
         self.1.update(&mut self.0, ctx, frame);
+        surface::after_frame(ctx);
         // On a virtual screen the window is for remote access only: once
         // that's off, it goes (so `--remote on` again doesn't add another).
         if let Some(was_on) = &mut self.2 {
