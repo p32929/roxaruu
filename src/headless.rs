@@ -6287,6 +6287,8 @@ fn headless_remote_input_in_chrome() {
             "link-printed" => app(h)
                 .terminal()
                 .is_some_and(|t| t.pane.screen().contents().lines().any(|l| l.trim() == "https://example.com/rox")),
+            // The query typed, the list narrowed to the one link.
+            "link-picked" => app(h).palette.as_ref().is_some_and(|p| p.query == "example.com/rox" && p.items.len() == 1),
             "links-listed" => app(h).palette.as_ref().is_some_and(|p| !p.items.is_empty()),
             // The letter typed where the tap left the caret (a loaded
             // machine got the step before the key).
@@ -6314,7 +6316,7 @@ fn headless_remote_input_in_chrome() {
             }),
             _ => true,
         };
-        if matches!(step, "link-printed" | "links-listed" | "dragged" | "flicked" | "palette" | "palette-closed" | "shell" | "sleeping" | "interrupted" | "terminal") {
+        if matches!(step, "link-printed" | "links-listed" | "link-picked" | "dragged" | "flicked" | "palette" | "palette-closed" | "shell" | "sleeping" | "interrupted" | "terminal") {
             // What it's waiting on, every few seconds, in a file (a waiting
             // test's output is held back): a wait that never ends says why.
             let note = shots.join("input-waiting.log");
@@ -6404,14 +6406,14 @@ fn headless_remote_input_in_chrome() {
     };
     let out = out.join("\n");
     assert!(status.success() && out.contains("\nOK "), "{out}");
-    for step in ["typed", "wheeled", "menu", "palette", "windows", "terminal", "link-opened", "flicked", "long-pressed", "soft-keyboard", "swiped"] {
+    for step in ["typed", "wheeled", "menu", "palette", "windows", "terminal", "link-picked", "link-opened", "flicked", "long-pressed", "soft-keyboard", "swiped"] {
         assert!(seen.iter().any(|s| s == step), "{step} never ran: {out}");
     }
     let clip = |n| out.lines().find_map(|l| l.strip_prefix(&format!("CLIP{n} ")).map(String::from)).unwrap_or_default();
     assert!(clip(1).contains("Hiéå row 0"), "triple-click + ⌘C reached the browser's clipboard: {}", clip(1));
     assert!(clip(2).contains("trrr"), "⇧-click + ⌘X: {}", clip(2));
     assert!(!text_of(&h).contains("trrr"), "and it was cut");
-    assert!(out.contains("OPENED \"https://example.com/rox\""), "the link opened in the browser: {out}");
+    assert!(out.contains("OPENED \"https://example.com/rox\""), "the link opened in the browser: {out}\nthe terminal shows: {:?}", screen_text(&h));
     assert!(App::take_launched().is_empty(), "nothing opened on the Mac");
 }
 

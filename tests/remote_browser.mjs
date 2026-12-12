@@ -284,6 +284,10 @@ async function inputScenario() {
   await goAhead("link-printed");
   await chord(["meta", "shift"], "o", "KeyO");       // ⇧⌘O: the terminal's links
   await goAhead("links-listed");
+  // Pick it by name, not as the first row: a line typed while the shell was
+  // still drawing its prompt can leave a half-typed copy of the link on screen.
+  await type("example.com/rox");
+  await goAhead("link-picked");
   await press("Enter", "Enter", 0, "\r");            // the link: opened
   await waitFor(`window.__opened !== undefined`, "the link opening in this browser");
   console.log("OPENED " + JSON.stringify(await evaluate(`window.__opened`)));
