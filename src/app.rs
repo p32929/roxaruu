@@ -656,7 +656,17 @@ impl App {
         // Trash's key (⌘⌫) works only in the file tree (and its search box):
         // elsewhere, even in the command palette's search box, it deletes to
         // the line start.
-        let command_for = |e: &egui::Event| bound(e).filter(|c| self.works_here(*c) && self.available(*c));
+        // Text editing (⌘A, ⌘Z, ⌘C…) belongs to a focused text box (Find, Search in
+        // Files, the tree's search, the commit message…): egui's TextEdit does it
+        // itself, so the editor behind must not.
+        // (Walking the tree's rows isn't typing: its box holds egui's focus, but
+        // there the keys still reach the editor.)
+        let in_box = ctx.text_edit_focused() && self.in_text_box();
+        let command_for = |e: &egui::Event| {
+            bound(e).filter(|c| {
+                !(in_box && is_text_editing(*c)) && self.works_here(*c) && self.available(*c)
+            })
+        };
         let (pressed, chord): (Vec<Command>, bool) = ctx.input(|i| {
             (
                 i.events.iter().filter_map(command_for).collect(),
@@ -1684,6 +1694,11 @@ impl App {
         } else {
             Place::Editor
         }
+    }
+
+    /// Whether the keyboard is in a text box that edits its own text.
+    pub fn in_text_box(&self) -> bool {
+        matches!(self.place(), Place::Find | Place::TreeSearch | Place::Message | Place::List)
     }
 
     /// Whether `c`'s key works from where the keyboard is: its places
@@ -3186,6 +3201,14 @@ fn watch_config(ctx: &egui::Context) -> Arc<AtomicBool> {
             }
         });
     flag
+}
+
+/// The commands a focused text box handles itself.
+pub fn is_text_editing(c: Command) -> bool {
+    matches!(
+        c,
+        Command::Undo | Command::Redo | Command::Copy | Command::Cut | Command::Paste | Command::SelectAll
+    )
 }
 
 #[cfg(test)]

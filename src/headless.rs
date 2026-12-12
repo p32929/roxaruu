@@ -975,6 +975,88 @@ echo run.sh-done
     );
 }
 
+/// ⌘A (and the other text-editing keys) belong to the text box that has the
+/// keyboard: Find, Replace, the palette's boxes, the tree's search, the
+/// commit message. Typing after ⌘A replaces the box's whole text, and the
+/// editor's selection never moves; in the editor itself ⌘A still selects all.
+#[test]
+#[ignore]
+fn headless_select_all_goes_to_the_focused_box() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().canonicalize().unwrap().join("proj");
+    std::fs::create_dir_all(&root).unwrap();
+    crate::git::tests::repo_at(&root);
+    let a = root.join("a.rs");
+    std::fs::write(&a, "fn alpha() {}\nfn beta() {}\n").unwrap();
+    std::fs::write(root.join("b.rs"), "fn gamma() {}\n").unwrap();
+    let mut h = harness(Some(a));
+    h.step();
+    let selection = |h: &Harness<'static, Root>| app(h).active_tab().and_then(|t| t.buf.selection());
+    let mut before;
+    let escape = |h: &mut Harness<'static, Root>| {
+        press(h, Modifiers::NONE, Key::Escape);
+        press(h, Modifiers::NONE, Key::Escape);
+    };
+
+    // Find, then Replace (⌘R puts the keyboard in the replace field).
+    press(&mut h, CMD, Key::F);
+    type_text(&mut h, "alpha");
+    before = selection(&h);
+    press(&mut h, CMD, Key::A);
+    type_text(&mut h, "x");
+    assert_eq!(app(&h).find.as_ref().unwrap().query, "x", "⌘A selected the find box's text");
+    assert_eq!(selection(&h), before, "the editor's selection didn't move");
+    press(&mut h, CMD, Key::R);
+    type_text(&mut h, "new");
+    before = selection(&h);
+    press(&mut h, CMD, Key::A);
+    type_text(&mut h, "y");
+    assert_eq!(app(&h).find.as_ref().unwrap().replace, "y", "⌘A selected the replace box's text");
+    assert_eq!(selection(&h), before, "the editor's selection didn't move");
+    escape(&mut h);
+
+    // The palette's boxes: Search in Files, Go to Line, the commands.
+    for (chord, key) in [(CMD_SHIFT, Key::F), (CMD, Key::L), (CMD_SHIFT, Key::P)] {
+        press(&mut h, chord, key);
+        assert!(app(&h).palette.is_some(), "{chord:?} {key:?} opens a list");
+        type_text(&mut h, "12");
+        before = selection(&h);
+        press(&mut h, CMD, Key::A);
+        type_text(&mut h, "7");
+        assert_eq!(app(&h).palette.as_ref().unwrap().query, "7", "{key:?}: ⌘A selected the list's box");
+        assert_eq!(selection(&h), before, "the editor's selection didn't move");
+        escape(&mut h);
+    }
+
+    // The tree's search box (Go to File).
+    press(&mut h, ALT, Key::F);
+    type_text(&mut h, "gam");
+    before = selection(&h);
+    press(&mut h, CMD, Key::A);
+    type_text(&mut h, "b");
+    assert_eq!(app(&h).sidebar.query, "b", "⌘A selected the tree search's text");
+    assert_eq!(selection(&h), before, "the editor's selection didn't move");
+    escape(&mut h);
+
+    // Source Control's commit message.
+    press(&mut h, CMD_SHIFT, Key::G);
+    type_text(&mut h, "Fix the thing");
+    assert!(app(&h).changes.typing);
+    before = selection(&h);
+    press(&mut h, CMD, Key::A);
+    type_text(&mut h, "z");
+    assert_eq!(app(&h).changes.message, "z", "⌘A selected the commit message");
+    assert_eq!(selection(&h), before, "the editor's selection didn't move");
+    escape(&mut h);
+
+    // In the editor, ⌘A still selects all the code.
+    h.state_mut().0.focus = crate::app::Focus::Editor;
+    h.step();
+    press(&mut h, CMD, Key::A);
+    let t = app(&h).active_tab().unwrap();
+    assert_eq!(t.buf.selection(), Some((0, t.buf.rope.len_chars())), "⌘A in the editor selects it all");
+}
+
 /// Step 7: disk sync, find/replace, multi-cursor, search in files, split view, wrap.
 #[test]
 #[ignore]

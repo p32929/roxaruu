@@ -2562,6 +2562,7 @@ impl App {
     fn key_reaches(&self, c: Command, k: &crate::keymap::Combo) -> bool {
         let (key, m) = k.chord();
         self.works_here(c)
+            && !(self.in_text_box() && crate::app::is_text_editing(c)) // the box's own keys, not ours
             && (!(self.terminal_focused() && crate::terminal::belongs_to_shell(key, m)) || crate::terminal::passes_the_shell(c))
     }
 
