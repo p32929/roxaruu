@@ -2,7 +2,7 @@
 //! open folder (its own, and those in its folders) with its branch, how far
 //! ahead or behind, its staged and unstaged files, and its recent commits.
 //! One commit message at the top: ⇧⌘M commits the repository you're on,
-//! ⌥⇧M every repository with changes; ⌥P / ⌥L push and pull, ⇧ for all.
+//! ⌥⇧K every repository with changes; ⌥P / ⌥L push and pull, ⇧ for all.
 //! Their keys work only here (a terminal's ⌥ chords are its program's).
 //! Rows: ↑↓ move, space stages or unstages, ↵ shows a file's changes (a
 //! read-only diff tab) or opens a repository's history, ← → fold; typing
@@ -372,7 +372,7 @@ impl App {
         self.run_git("Discarding", vec![(repo, Op::Discard(rels))], ctx);
     }
 
-    /// Commit the current repository (⇧⌘M), or every one with changes (⌥⇧M),
+    /// Commit the current repository (⇧⌘M), or every one with changes (⌥⇧K),
     /// with the message at the top; none typed yet: there to type it.
     pub(crate) fn commit(&mut self, all: bool, ctx: &egui::Context) {
         let message = self.changes.message.trim().to_string();

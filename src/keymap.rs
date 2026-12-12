@@ -101,6 +101,7 @@ pub enum Command {
     CloseTerminal,
     ToggleTerminalGrid,
     MaximizeTerminal,
+    ZenTerminal,
     SwitchTerminal,
     OpenTerminalLink,
     ToggleRemoteAccess,
@@ -299,6 +300,7 @@ pub fn works_in(c: Command) -> Option<&'static [Place]> {
         Command::SwitchFocus
         | Command::ToggleTerminalGrid
         | Command::MaximizeTerminal
+        | Command::ZenTerminal
         | Command::SwitchTerminal
         | Command::JumpTerminal(_) => &[Editor, Find, Tree, TreeSearch, Changes, Message, Terminal],
         Command::ToggleTerminal | Command::NewTerminal => &[Editor, Find, Tree, TreeSearch, Changes, Message, Terminal, Start],
@@ -441,6 +443,7 @@ commands! {
     CloseTerminal, "terminal.close", "Close Terminal", ["alt+w"];
     ToggleTerminalGrid, "terminal.grid", "Terminals Side by Side / as Tabs", ["alt+g"];
     MaximizeTerminal, "terminal.maximize", "Maximize / Restore Terminal", ["alt+m"];
+    ZenTerminal, "terminal.zen", "Zen Terminal On / Off", ["alt+shift+m"];
     SwitchTerminal, "terminal.switch", "Switch to Terminal…", ["alt+k"];
     OpenTerminalLink, "terminal.openLink", "Open a Link from the Terminal…", ["ctrl+shift+o"];
     ToggleRemoteAccess, "remote.toggle", "Remote Access: On / Off", ["ctrl+alt+shift+r"];
@@ -460,7 +463,7 @@ commands! {
     GitStageAll, "git.stageAll", "Stage All Changes (Every Repository)", ["alt+a"];
     GitDiscard, "git.discard", "Discard Changes…", ["ctrl+alt+backspace"];
     GitCommit, "git.commit", "Commit (What's Staged, or Everything)", ["ctrl+shift+m"];
-    GitCommitAll, "git.commitAll", "Commit All Repositories", ["alt+shift+m"];
+    GitCommitAll, "git.commitAll", "Commit All Repositories", ["alt+shift+k"];
     GitPush, "git.push", "Push", ["alt+p"];
     GitPushAll, "git.pushAll", "Push All Repositories", ["alt+shift+p"];
     GitPull, "git.pull", "Pull", ["alt+l"];

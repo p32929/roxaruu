@@ -864,6 +864,66 @@ fn headless_terminals_walkthrough() {
     assert!(app(&h).terminal_open && app(&h).terminal_max && app(&h).terminal_focused());
 }
 
+/// ⇧⌥M, zen: from a focused terminal it hides the tree too and the terminal
+/// fills the window; again restores the layout exactly. Anything that shows
+/// the tree ends it.
+#[test]
+#[ignore]
+fn headless_zen_terminal() {
+    let home = PathBuf::from(std::env::var("HOME").unwrap());
+    std::fs::write(home.join(".zshrc"), "PROMPT='%1~ $ '\n").unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("api");
+    std::fs::create_dir_all(root.join(".git")).unwrap();
+    std::fs::write(root.join("a.txt"), "a").unwrap();
+    let mut h = harness(Some(root));
+    press(&mut h, ALT, Key::T);
+    wait_for(&mut h, "first prompt", screen_has("$ "));
+    assert!(app(&h).terminal_focused() && app(&h).sidebar_shown() && !app(&h).terminal_max);
+    let left = |h: &Harness<'static, Root>| app(h).terminal_rects.iter().map(|r| r.1.left()).fold(f32::MAX, f32::min);
+    let (width, tree_w) = (left(&h), app(&h).view().tree_w);
+    assert!(width > 100.0 && app(&h).config.settings.sidebar);
+
+    press(&mut h, ALT | SHIFT, Key::M);
+    h.step();
+    assert!(app(&h).zen.is_some() && app(&h).terminal_max && app(&h).terminal_focused());
+    assert!(!app(&h).sidebar_shown(), "the tree is hidden");
+    assert!(left(&h) < 100.0, "the terminal takes the whole width");
+    assert!(app(&h).config.settings.sidebar, "the setting itself is untouched");
+    visible_keys_work(&mut h, "zen");
+
+    press(&mut h, ALT | SHIFT, Key::M);
+    h.step();
+    assert!(app(&h).zen.is_none() && !app(&h).terminal_max && app(&h).terminal_open && app(&h).terminal_focused());
+    assert!(app(&h).sidebar_shown() && (app(&h).view().tree_w - tree_w).abs() < 1.0, "the tree, as wide as before");
+    assert!((left(&h) - width).abs() < 1.0, "the terminal where it was");
+
+    // From a maximized terminal: back to maximized beside the tree.
+    press(&mut h, ALT, Key::M);
+    press(&mut h, ALT | SHIFT, Key::M);
+    press(&mut h, ALT | SHIFT, Key::M);
+    assert!(app(&h).zen.is_none() && app(&h).terminal_max && app(&h).sidebar_shown());
+    press(&mut h, ALT, Key::M);
+
+    // ⌘B (anything that shows the tree) ends zen with the tree back.
+    press(&mut h, ALT | SHIFT, Key::M);
+    press(&mut h, CMD, Key::B);
+    assert!(app(&h).zen.is_none() && !app(&h).terminal_max, "⌘B leaves zen");
+    // ⌥M restores too; hiding the terminal ends it.
+    press(&mut h, ALT | SHIFT, Key::M);
+    press(&mut h, ALT, Key::M);
+    assert!(app(&h).zen.is_none() && !app(&h).terminal_max && app(&h).sidebar_shown());
+    press(&mut h, ALT | SHIFT, Key::M);
+    press(&mut h, ALT, Key::T);
+    h.step();
+    assert!(app(&h).zen.is_none() && app(&h).sidebar_shown(), "no terminal showing, no zen");
+    // Hidden terminal: ⇧⌥M shows it, zen, and again puts it away.
+    press(&mut h, ALT | SHIFT, Key::M);
+    assert!(app(&h).zen.is_some() && app(&h).terminal_open);
+    press(&mut h, ALT | SHIFT, Key::M);
+    assert!(!app(&h).terminal_open && app(&h).sidebar_shown());
+}
+
 /// Step 6: a script that opens OS terminal windows gets tabs here instead.
 /// The bridge's "real" osascript/open are swapped for a recording stub first,
 /// so even a regression could never open a window on this machine.
@@ -3004,7 +3064,7 @@ fn headless_source_control() {
     press(&mut h, ALT | SHIFT, Key::O);
     assert_eq!(app(&h).active_tab().unwrap().path(), Some(&root.join("api").join("kept.rs")));
 
-    // Typing in the list types the message; the Commit all button (⌥⇧M)
+    // Typing in the list types the message; the Commit all button (⌥⇧K)
     // commits every repository (what's staged; everything where nothing is).
     press(&mut h, CMD_SHIFT, Key::G);
     type_text(&mut h, "Both at once");
@@ -3015,8 +3075,8 @@ fn headless_source_control() {
     // table); hidden, they do nothing (a terminal's program keeps ⌥P…).
     h.state_mut().0.focus = crate::app::Focus::Editor;
     crate::app::dry_run(true);
-    press(&mut h, ALT | SHIFT, Key::M);
-    assert_eq!(crate::app::dry_run(false), [crate::keymap::Command::GitCommitAll], "⌥⇧M from the editor");
+    press(&mut h, ALT | SHIFT, Key::K);
+    assert_eq!(crate::app::dry_run(false), [crate::keymap::Command::GitCommitAll], "⌥⇧K from the editor");
     // Discard from the editor: the changed file in front.
     assert!(app(&h).active_tab().and_then(|t| t.path()).is_some_and(|p| p.ends_with("kept.rs")));
     assert!(app(&h).can_discard() && app(&h).works_here(crate::keymap::Command::GitDiscard));

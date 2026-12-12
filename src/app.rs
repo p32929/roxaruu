@@ -281,6 +281,9 @@ pub struct App {
     pub terminal_grid: bool,
     /// The terminal panel fills the window (the editor steps aside).
     pub terminal_max: bool,
+    /// Zen terminal: the terminal alone in the window, the tree hidden too;
+    /// what to put back when it ends (`App::run`, `leave_zen`).
+    pub zen: Option<Zen>,
     /// This window's terminals' folders as last saved in the Open list.
     terms_saved: Vec<PathBuf>,
     /// All open files tiled side by side (split view).
@@ -371,6 +374,7 @@ impl App {
             active_terminal: 0,
             terminal_grid: false,
             terminal_max: false,
+            zen: None,
             terms_saved: Vec::new(),
             editor_grid: false,
             throttle: Throttle::new(60),
@@ -716,6 +720,13 @@ impl App {
         }) {
             return;
         }
+        // What shows the tree (or Source Control) ends zen first.
+        if matches!(
+            command,
+            Command::GoToFile | Command::SourceControl | Command::ToggleSidebar | Command::FocusSidebar | Command::CollapseFolders
+        ) {
+            self.leave_zen();
+        }
         // The key that opened a list closes it again.
         let list = own_list(command);
         if list.is_some() && self.palette.as_ref().map(|p| p.mode) == list {
@@ -902,11 +913,24 @@ impl App {
                 self.terminal_grid = !self.terminal_grid;
                 self.show_terminals(ctx);
             }
+            Command::MaximizeTerminal if self.zen.is_some() => self.leave_zen(),
             Command::MaximizeTerminal => {
                 // Hidden, or none yet: open it maximized. Else maximize / restore.
                 let max = !(self.terminal_max && self.terminal_open);
                 self.show_terminals(ctx);
                 self.terminal_max = max && !self.terminals.is_empty();
+            }
+            Command::ZenTerminal => {
+                if self.zen.is_some() {
+                    self.leave_zen();
+                } else {
+                    let before = Zen { open: self.terminal_open, max: self.terminal_max };
+                    self.show_terminals(ctx);
+                    if !self.terminals.is_empty() {
+                        self.zen = Some(before);
+                        self.terminal_max = true;
+                    }
+                }
             }
             Command::SwitchTerminal => self.open_palette(Mode::Terminals, ctx),
             Command::OpenTerminalLink => self.open_palette(Mode::Links, ctx),
@@ -1158,6 +1182,7 @@ impl App {
             self.save_choice_quietly("sidebar", true, ctx);
         }
         self.terminal_max = false;
+        self.zen = None;
         self.terminal_layout += 1;
         if self.terminals.is_empty() {
             let focus = self.focus;
@@ -2171,12 +2196,26 @@ impl App {
         self.begin_close(paths, After::Nothing, ctx);
     }
 
+    /// End zen: the terminal and the tree as they were before it.
+    pub fn leave_zen(&mut self) {
+        if let Some(z) = self.zen.take() {
+            self.terminal_max = z.max;
+            self.terminal_open = z.open;
+        }
+    }
+
     /// A maximized terminal is for working in it: once the keyboard goes
     /// elsewhere (the editor, a file opened), it's back to its size. The
     /// tree beside it isn't elsewhere (a compact view's drawer over it is).
     pub(crate) fn end_maximize(&mut self) {
         let in_tree = self.focus == Focus::Sidebar && self.sidebar_shown() && !self.view().compact;
         if self.terminal_max && !self.terminal_focused() && !in_tree && self.palette.is_none() && !self.modal_open() {
+            self.terminal_max = false;
+            self.zen = None;
+        }
+        // Zen is the terminal showing: hidden or gone, the tree comes back.
+        if self.zen.is_some() && !(self.terminal_open && !self.terminals.is_empty()) {
+            self.zen = None;
             self.terminal_max = false;
         }
     }
@@ -2185,6 +2224,7 @@ impl App {
         if self.terminals.is_empty() {
             self.terminal_open = false;
             self.terminal_max = false;
+            self.zen = None;
             self.focus = Focus::Editor;
         }
         self.active_terminal = self
@@ -3201,6 +3241,13 @@ fn watch_config(ctx: &egui::Context) -> Arc<AtomicBool> {
             }
         });
     flag
+}
+
+/// What zen put away: the terminal's panel and maximize as they were.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Zen {
+    open: bool,
+    max: bool,
 }
 
 /// The commands a focused text box handles itself.

@@ -23,6 +23,7 @@ impl App {
     pub(crate) fn sidebar_shown(&self) -> bool {
         let view = self.view();
         self.project.is_some()
+            && self.zen.is_none()
             && if view.compact {
                 view.drawer
             } else {
@@ -31,6 +32,7 @@ impl App {
     }
 
     pub fn toggle_sidebar(&mut self, ctx: &egui::Context) {
+        self.leave_zen(); // the title bar's button
         self.sidebar.peek = false; // chosen, not a peek
         // A compact view's drawer is its own: the saved setting is the
         // full-size layout's, which a phone must not change.

@@ -386,6 +386,7 @@ pub mod icon {
             Command::CloseTerminal => CLOSE,
             Command::ToggleTerminalGrid => GRID,
             Command::MaximizeTerminal => MAXIMIZE,
+            Command::ZenTerminal => WINDOW_MAXIMIZE,
             Command::Quit => QUIT,
         }
     }
@@ -2693,6 +2694,7 @@ impl App {
                 mark(icon::TERMINAL),
                 cmd(Command::ToggleTerminal, "hide"),
                 cmd(Command::MaximizeTerminal, if self.terminal_max { "restore size" } else { "maximize" }),
+                cmd(Command::ZenTerminal, if self.zen.is_some() { "leave zen" } else { "zen" }),
                 cmd(Command::SwitchTerminal, "switch"),
                 cmd(Command::TerminalBottom, "to the bottom"),
                 cmd(Command::ClearTerminal, "clear"),
@@ -2706,6 +2708,7 @@ impl App {
                     .and_then(|(c, what)| cmd(c, what))
                     .or_else(|| cmd(Command::ToggleTerminal, "open")),
                 cmd(Command::MaximizeTerminal, "open maximized"),
+                cmd(Command::ZenTerminal, "open zen"),
             ]
         } else {
             vec![
@@ -2713,6 +2716,7 @@ impl App {
                 self.focus_hint(Focus::Terminal).and_then(|(c, what)| cmd(c, what)),
                 cmd(Command::ToggleTerminal, if shown { "hide" } else { "show" }),
                 cmd(Command::MaximizeTerminal, if shown { "maximize" } else { "show maximized" }).filter(|_| !self.terminal_max),
+                cmd(Command::ZenTerminal, if shown { "zen" } else { "show zen" }).filter(|_| self.zen.is_none()),
                 cmd(Command::NewTerminal, "new").filter(|_| !shown || self.view().short),
             ]
         };
@@ -4331,6 +4335,7 @@ impl App {
             vec![
                 (Command::ClearTerminal, "Clear", true),
                 (Command::MaximizeTerminal, "Maximize / Restore", true),
+                (Command::ZenTerminal, "Zen On / Off", true),
                 (Command::ToggleTerminalGrid, "Side by Side / as Tabs", n > 1),
             ],
         ]

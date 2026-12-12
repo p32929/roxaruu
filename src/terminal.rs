@@ -425,7 +425,7 @@ fn passes_the_shell_on(c: crate::keymap::Command, windows: bool) -> bool {
             // The terminal's own ⌥ keys, and clipboard history (Meta-V is
             // unbound in readline and zsh).
             | ToggleTerminal | NewTerminal | CopyTerminalOutput | CloseTerminal | ToggleTerminalGrid
-            | MaximizeTerminal | SwitchTerminal | JumpTerminal(_) | ClipboardHistory
+            | MaximizeTerminal | ZenTerminal | SwitchTerminal | JumpTerminal(_) | ClipboardHistory
     ) || (windows && c == Paste)
 }
 

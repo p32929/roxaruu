@@ -3573,7 +3573,7 @@ dependencies = [
 
 [[package]]
 name = "roxaruu"
-version = "0.2.130"
+version = "0.2.131"
 dependencies = [
  "anyhow",
  "arboard",
