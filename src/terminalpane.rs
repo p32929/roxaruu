@@ -2697,6 +2697,27 @@ mod tests {
         term
     }
 
+    /// Making the terminal shorter keeps the cursor's line and those just above
+    /// it on screen (the rest goes up into history), and making it tall again
+    /// brings them back: the end of a build's output must survive ⌘B / zen.
+    #[test]
+    #[cfg_attr(not(unix), ignore = "needs a Unix shell")]
+    fn shrinking_keeps_the_bottom_and_growing_gives_it_back() {
+        let mut term = printed(30, 40, 80);
+        term.resize(11, 60);
+        term.pump();
+        let text = visible_text(&term);
+        assert!(text.contains("DONE") && text.contains("L30") && text.contains("L25"), "end lost: {text}");
+        assert!(!text.contains("L1\n") && has_output(&term, "L1"), "top should be in history");
+        for n in 1..=30 {
+            assert!(has_output(&term, &format!("L{n}")), "L{n} lost");
+        }
+        term.resize(40, 80);
+        term.pump();
+        let text = visible_text(&term);
+        assert!(text.contains("L1") && text.contains("L30") && text.contains("DONE"), "not given back: {text}");
+    }
+
     /// Far past the emulator's live stretch, history is drawn again from the
     /// compact store: the right lines, in their colours.
     #[test]

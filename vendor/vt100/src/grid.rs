@@ -72,7 +72,42 @@ impl Grid {
         self.size
     }
 
+    // Roxaruu: rows going into the scrollback, the way `scroll_up` does it.
+    fn push_scrollback(&mut self, row: crate::row::Row) {
+        self.scrollback.push_back(row);
+        while self.scrollback.len() > self.scrollback_len {
+            if let Some(row) = self.scrollback.pop_front() {
+                self.dropped.push(row);
+            }
+        }
+        if self.scrollback_offset > 0 {
+            self.scrollback_offset =
+                self.scrollback.len().min(self.scrollback_offset + 1);
+        }
+    }
+
     pub fn set_size(&mut self, size: Size) {
+        // Roxaruu: a shorter screen keeps the cursor's line and those above
+        // it (the top rows go up into the scrollback) instead of cutting off
+        // the bottom, as other terminals do. Only the main screen has a
+        // scrollback, so a full-screen program's screen is left alone.
+        let old_rows = self.size.rows;
+        let whole = !self.scroll_region_active();
+        if whole
+            && self.scrollback_len > 0
+            && size.rows < old_rows
+            && self.rows.len() == usize::from(old_rows)
+        {
+            let n = (self.pos.row + 1).saturating_sub(size.rows);
+            for _ in 0..n {
+                let row = self.rows.remove(0);
+                self.push_scrollback(row);
+                self.rows.push(self.new_row());
+            }
+            self.pos.row -= n;
+            self.saved_pos.row = self.saved_pos.row.saturating_sub(n);
+        }
+
         if size.cols != self.size.cols {
             for row in &mut self.rows {
                 row.wrap(false);
@@ -88,6 +123,23 @@ impl Grid {
             row.resize(size.cols, crate::Cell::new());
         }
         self.rows.resize(usize::from(size.rows), self.new_row());
+
+        // Roxaruu: a taller screen takes the newest rows back from the
+        // scrollback, above what's there (same reason as above).
+        if whole && self.scrollback_len > 0 && size.rows > old_rows && !self.rows.is_empty() {
+            let k = usize::from(size.rows - old_rows).min(self.scrollback.len());
+            for _ in 0..k {
+                if let Some(mut row) = self.scrollback.pop_back() {
+                    row.resize(size.cols, crate::Cell::new());
+                    self.rows.insert(0, row);
+                    self.rows.pop();
+                }
+            }
+            // k <= size.rows - old_rows < 65536
+            self.pos.row = self.pos.row.saturating_add(k as u16);
+            self.saved_pos.row = self.saved_pos.row.saturating_add(k as u16);
+            self.scrollback_offset = self.scrollback_offset.min(self.scrollback.len());
+        }
 
         if self.scroll_bottom >= size.rows {
             self.scroll_bottom = size.rows - 1;
