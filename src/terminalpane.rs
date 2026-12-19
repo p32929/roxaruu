@@ -2718,6 +2718,29 @@ mod tests {
         assert!(text.contains("L1") && text.contains("L30") && text.contains("DONE"), "not given back: {text}");
     }
 
+    /// A narrower terminal shows (and copies) a line only up to its width,
+    /// but keeps the rest: widening again brings the whole line back.
+    #[test]
+    #[cfg_attr(not(unix), ignore = "needs a Unix shell")]
+    fn narrowing_hides_the_rest_of_a_line_and_widening_restores_it() {
+        let line = "0123456789".repeat(7);
+        let mut cmd = CommandBuilder::new("/bin/sh");
+        cmd.args(["-c", &format!("echo {line}; echo DONE; sleep 60")]);
+        cmd.cwd(std::env::temp_dir());
+        let mut term = TerminalPane::spawn("t", 20, 80, cmd, None).unwrap();
+        settle(&mut term, "DONE");
+        term.resize(20, 30);
+        term.pump();
+        let shown = term.screen().contents();
+        assert!(shown.contains(&line[..30]), "{shown}");
+        assert!(!shown.contains(&line[..31]), "read past the width: {shown}");
+        assert!(shown.lines().all(|l| l.chars().count() <= 30), "{shown}");
+        term.resize(20, 50);
+        term.resize(20, 80);
+        term.pump();
+        assert!(term.screen().contents().contains(&line), "line not restored");
+    }
+
     /// Far past the emulator's live stretch, history is drawn again from the
     /// compact store: the right lines, in their colours.
     #[test]

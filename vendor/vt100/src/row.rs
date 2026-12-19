@@ -4,6 +4,11 @@ use crate::term::BufWrite as _;
 pub struct Row {
     cells: Vec<crate::Cell>,
     wrapped: bool,
+    // Roxaruu: cells cut off by a narrower screen, kept (nothing reads them)
+    // so widening again brings the text back. Anything that rewrites the
+    // row's end (clear, erase to the end, insert, remove) drops them: they'd
+    // be stale.
+    spill: Vec<crate::Cell>,
 }
 
 impl Row {
@@ -11,6 +16,7 @@ impl Row {
         Self {
             cells: vec![crate::Cell::new(); usize::from(cols)],
             wrapped: false,
+            spill: vec![],
         }
     }
 
@@ -27,6 +33,7 @@ impl Row {
             cell.clear(attrs);
         }
         self.wrapped = false;
+        self.spill.clear();
     }
 
     fn cells(&self) -> impl Iterator<Item = &crate::Cell> {
@@ -43,17 +50,22 @@ impl Row {
 
     pub fn insert(&mut self, i: u16, cell: crate::Cell) {
         self.cells.insert(usize::from(i), cell);
+        self.spill.clear();
         self.wrapped = false;
     }
 
     pub fn remove(&mut self, i: u16) {
         self.clear_wide(i);
         self.cells.remove(usize::from(i));
+        self.spill.clear();
         self.wrapped = false;
     }
 
     pub fn erase(&mut self, i: u16, attrs: crate::attrs::Attrs) {
         let wide = self.cells[usize::from(i)].is_wide();
+        if usize::from(i) + 1 >= self.cells.len() {
+            self.spill.clear();
+        }
         self.clear_wide(i);
         self.cells[usize::from(i)].clear(attrs);
         if i == self.cols() - if wide { 2 } else { 1 } {
@@ -71,7 +83,17 @@ impl Row {
     }
 
     pub fn resize(&mut self, len: u16, cell: crate::Cell) {
-        self.cells.resize(usize::from(len), cell);
+        let len = usize::from(len);
+        if len < self.cells.len() {
+            // Roxaruu: keep what's cut off, in front of what was kept before.
+            let mut cut = self.cells.split_off(len);
+            cut.append(&mut self.spill);
+            self.spill = cut;
+        } else {
+            let back = (len - self.cells.len()).min(self.spill.len());
+            self.cells.extend(self.spill.drain(..back));
+        }
+        self.cells.resize(len, cell);
         self.wrapped = false;
     }
 

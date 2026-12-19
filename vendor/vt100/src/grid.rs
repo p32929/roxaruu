@@ -135,9 +135,9 @@ impl Grid {
                     self.rows.pop();
                 }
             }
-            // k <= size.rows - old_rows < 65536
-            self.pos.row = self.pos.row.saturating_add(k as u16);
-            self.saved_pos.row = self.saved_pos.row.saturating_add(k as u16);
+            let k = u16::try_from(k).unwrap_or(u16::MAX);
+            self.pos.row = self.pos.row.saturating_add(k);
+            self.saved_pos.row = self.saved_pos.row.saturating_add(k);
             self.scrollback_offset = self.scrollback_offset.min(self.scrollback.len());
         }
 
