@@ -1804,19 +1804,24 @@ fn wrapped_line(screen: &vt100::Screen, row: u16) -> (String, Vec<(u16, std::ops
             })
             .collect()
     };
-    let is_full = |r: u16| -> bool {
-        screen
-            .cell(r, cols - 1)
-            .map(|c| !c.contents().trim().is_empty())
-            .unwrap_or(false)
+    let filled = |r: u16, c: u16| -> bool {
+        screen.cell(r, c).is_some_and(|c| !c.contents().trim().is_empty())
+    };
+    // Row `r` runs into `r + 1`: the emulator wrapped it, or (a full-screen
+    // program like Claude Code prints its own line breaks instead of letting
+    // the terminal wrap) it fills the last column and the next row starts
+    // right at the edge with text, not a space.
+    let runs_on = |r: u16| -> bool {
+        r + 1 < rows
+            && (screen.row_wrapped(r) || (filled(r, cols.saturating_sub(1)) && filled(r + 1, 0)))
     };
 
     let mut first = row;
-    while first > 0 && is_full(first - 1) {
+    while first > 0 && runs_on(first - 1) {
         first -= 1;
     }
     let mut last = row;
-    while last + 1 < rows && is_full(last) {
+    while runs_on(last) {
         last += 1;
     }
 
@@ -1828,9 +1833,9 @@ fn wrapped_line(screen: &vt100::Screen, row: u16) -> (String, Vec<(u16, std::ops
         // Only a *wrapped* row runs straight into the next; a short row ended
         // on its own, so keep them separated or two unrelated lines would glue
         // into one bogus link.
-        joined.push_str(t.trim_end());
+        joined.push_str(if runs_on(r) { &t } else { t.trim_end() });
         row_ranges.push((r, start..joined.chars().count()));
-        if !is_full(r) {
+        if !runs_on(r) {
             joined.push(' ');
         }
     }
@@ -2460,6 +2465,64 @@ mod tests {
         assert_eq!(urls_on_screen(echoed.screen()), ["https://a.com/x"]);
         let empty = vt100::Parser::new(3, 20, 0);
         assert!(urls_on_screen(empty.screen()).is_empty());
+    }
+
+    const LONG: &str = "https://www.figma.com/oauth/mcp?client_id=abc&code_challenge_method=S256&redirect_uri=http%3A%2F%2Flocalhost%3A50417%2Fcallback&resource=https%3A%2F%2Fmcp.figma.com%2Fmcp";
+
+    #[test]
+    fn a_link_the_terminal_wrapped_is_whole() {
+        let mut p = vt100::Parser::new(8, 40, 0);
+        p.process(format!("{LONG}\r\n").as_bytes());
+        assert_eq!(urls_on_screen(p.screen()), [LONG]);
+        // Every row of it is underlined to the edge, the last to its end.
+        assert_eq!(url_cols_in_row(p.screen(), 1), vec![0..40]);
+        assert_eq!(url_cols_in_row(p.screen(), 4), vec![0..(LONG.len() - 160) as u16]);
+    }
+
+    /// Full-screen programs (Claude Code) break lines themselves, so the
+    /// emulator never flags the rows as wrapped.
+    #[test]
+    fn a_link_broken_by_the_program_at_the_edge_is_whole() {
+        let mut p = vt100::Parser::new(8, 40, 0);
+        for chunk in LONG.as_bytes().chunks(40) {
+            p.process(chunk);
+            p.process(b"\r\n");
+        }
+        assert!(!p.screen().row_wrapped(0), "hard breaks, not soft wrap");
+        assert_eq!(urls_on_screen(p.screen()), [LONG]);
+        assert_eq!(url_cols_in_row(p.screen(), 2), vec![0..40]);
+    }
+
+    #[test]
+    fn a_link_is_not_joined_to_what_merely_follows_it() {
+        let mut p = vt100::Parser::new(6, 20, 0);
+        p.process(b"https://a.com/x\r\nfoo\r\n");
+        assert_eq!(urls_on_screen(p.screen()), ["https://a.com/x"]);
+        // Up to the edge exactly, then a row starting with a space.
+        let mut p = vt100::Parser::new(6, 20, 0);
+        p.process(b"https://a.com/xyz/ab\r\n tail\r\n");
+        assert_eq!(urls_on_screen(p.screen()), ["https://a.com/xyz/ab"]);
+    }
+
+    #[test]
+    fn a_wrapped_link_in_the_scrollback_is_whole() {
+        let mut p = vt100::Parser::new(6, 40, 100);
+        p.process(format!("{LONG}\r\n").as_bytes());
+        for _ in 0..10 {
+            p.process(b"filler\r\n");
+        }
+        assert!(urls_on_screen(p.screen()).is_empty(), "scrolled out of view");
+        p.screen_mut().set_scrollback(usize::MAX);
+        assert_eq!(urls_on_screen(p.screen()), [LONG]);
+    }
+
+    #[test]
+    fn a_path_over_two_rows_is_one_line() {
+        let mut p = vt100::Parser::new(4, 20, 0);
+        p.process(b"src/some/long/path/f\r\nile.rs:12 ok\r\n");
+        let (joined, ranges) = wrapped_line(p.screen(), 1);
+        assert!(joined.starts_with("src/some/long/path/file.rs:12"), "{joined}");
+        assert_eq!(ranges.len(), 2);
     }
 
     #[test]

@@ -1558,6 +1558,52 @@ run_command(&mut h, crate::keymap::Command::CopyRelativePath);
         [vec!["https://example.com/PICKME".to_string()]]
     );
 
+    // A link longer than the terminal is wide wraps over several rows: the
+    // dialog offers all of it; Copy puts all of it on the clipboard, Open
+    // opens all of it.
+    let long = format!("https://example.com/{}", "wrapped-part/".repeat(30));
+    run(&mut h, &format!("printf 'wrap {long}\\n'"));
+    let wrap_row = |a: &App| {
+        a.terminal().and_then(|t| {
+            let screen = t.pane.screen();
+            screen.rows(0, screen.size().1).position(|l| l.starts_with("wrap https"))
+        })
+    };
+    wait_for(&mut h, "the wrapped link", |a| {
+        wrap_row(a).is_some_and(|r| {
+            a.terminal().is_some_and(|t| {
+                let s = t.pane.screen();
+                crate::terminalpane::urls_on_screen(&s).contains(&long) && r + 1 < s.size().0 as usize
+            })
+        })
+    });
+    let row = wrap_row(app(&h)).unwrap();
+    let at = egui::pos2(
+        term.left() + 10.0 * s + 10.5 * char_w,
+        term.top() + 6.0 * s + (row as f32 + 0.5) * row_h,
+    );
+    for key in [Key::C, Key::Enter] {
+        h.event(Event::ModifiersChanged(CMD));
+        h.event(Event::PointerMoved(at));
+        h.step();
+        for pressed in [true, false] {
+            h.event(Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed, modifiers: CMD });
+            h.step();
+        }
+        h.event(Event::ModifiersChanged(Modifiers::NONE));
+        assert!(matches!(&app(&h).ask, Some(crate::app::Ask::OpenUrl(u)) if *u == long), "the whole link is offered");
+        h.step();
+        assert!(h.query_by_label_contains("Copy").is_some(), "the dialog has a Copy button");
+        press(&mut h, Modifiers::NONE, key);
+        assert!(app(&h).ask.is_none(), "answered");
+        if key == Key::C {
+            assert_eq!(app(&h).clips.first(), Some(&long), "all of it copied");
+            assert!(App::take_launched().is_empty(), "copying opens nothing");
+        } else {
+            assert_eq!(App::take_launched(), [vec![long.clone()]]);
+        }
+    }
+
     // A compiler's `file:line:col`: ⌘+click opens the file there.
     let dir = tempfile::tempdir().unwrap();
     let file = dir.path().canonicalize().unwrap().join("x.rs");

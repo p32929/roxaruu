@@ -2007,7 +2007,7 @@ impl App {
                     icon::LINK,
                     "Open this link in your browser?",
                     &body,
-                    &[CANCEL, ok("Open")],
+                    &[CANCEL, Btn { label: "Copy", hint: "C", keys: &[Key::C], primary: false }, ok("Open")],
                     None,
                     None,
                     None,
@@ -2062,6 +2062,14 @@ impl App {
                 }
             }
             Some(i) if matches!(self.ask, Some(crate::app::Ask::OpenFolders { .. })) => self.answer_ask(i == 2, ctx),
+            // Copy (Open is "yes").
+            Some(1) if matches!(self.ask, Some(crate::app::Ask::OpenUrl(_))) => {
+                if let Some(crate::app::Ask::OpenUrl(url)) = self.ask.take() {
+                    self.copy(ctx, url);
+                    self.notify("Link copied");
+                }
+            }
+            Some(i) if matches!(self.ask, Some(crate::app::Ask::OpenUrl(_))) => self.answer_ask(i == 2, ctx),
             Some(i) => self.answer_ask(i == 1, ctx),
             None => {}
         }
