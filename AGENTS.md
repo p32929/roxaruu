@@ -266,19 +266,21 @@ Roxaruu runs everywhere VS Code does, every feature on every system.
   `pre-push` runs this system's whole suite (above) here and stops the push
   on a failure (`ROXARUU_NO_TESTS=1 git push` skips it: only when the owner
   asks). The other two systems' tests run on GitHub:
-  `.githooks/ci-tests` (`tests.yml`, "Tests": every system's tests, nothing
+  `.githooks/ci-tests` (`tests.yml`, "Tests": Linux's and Windows' tests —
+  macOS's only ever run on the Mac, headless, before the push (the owner's
+  call: never on GitHub's Macs, which are scarce); nothing
   built to download, nothing released; about 5 minutes) — before merging to
   master, once the owner says yes (pushed to `dev`, the working branch, first: CI
   tests what's on GitHub). Neither workflow has an automatic trigger
   (not a push, a tag or a pull request). `build.yml`: "Run workflow" (or
-  `.githooks/release`) builds, tests and packages all three systems — every
-  test: on macOS and Linux with `--include-ignored` (the UI walkthroughs,
+  `.githooks/release`) packages all three systems and tests Linux and
+  Windows — on Linux with `--include-ignored` (the UI walkthroughs,
   screenshots kept with the run), on Windows all that builds there — and,
   once every package is built, publishes GitHub release `v<Cargo.toml's
   version>` (the same version again replaces it; a failed test is named in
   its notes, not a reason to hold it back: the owner's call). Each run costs: start one only when the owner
   asks. Side by side, per system: one machine packages (macOS: one per
-  chip, a disk image each), two run half the tests each (`tests.yml`'s
+  chip, a disk image each), and on Linux and Windows two run half the tests each (`tests.yml`'s
   jobs: `test-all` `PART`/`PARTS`, built with the faster `fast` profile). The package
   machine installs each package and opens the app (it must still run with
   its window drawn; screenshots kept with the run) (`packaging/`: the macOS
@@ -340,5 +342,5 @@ Roxaruu runs everywhere VS Code does, every feature on every system.
 | `sys.rs` | all `unsafe` and OS calls, for macOS, Windows and Linux |
 | `foldermenu.rs` | the file manager's "Open in Roxaruu" on folders: Finder's Quick Action, Dolphin, Nemo; written by an installed copy as it starts (Windows': the installer's) |
 | `update.rs` / `app/updates.rs` | updates from GitHub's releases: check, download, verify (`SHA256SUMS`, which `build.yml` publishes), install when the last window closes (`main` → `update::on_close`) or Restart Now; `rox --update`. Tests use `Source::Folder`, never GitHub / what a window shows of it: the toast, About's row, the status bar's version, the update dialog |
-| `packaging/`, `.github/workflows/` | what the release builds package; `build.yml`: build, test and release; `tests.yml`: every system's tests (alone, and in `build.yml`) |
+| `packaging/`, `.github/workflows/` | what the release builds package; `build.yml`: build, test and release; `tests.yml`: Linux's and Windows' tests (alone, and in `build.yml`) |
 | `headless.rs` | headless UI walkthroughs |

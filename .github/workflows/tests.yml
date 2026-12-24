@@ -1,7 +1,9 @@
-# Every test, on every system — nothing built for download, nothing
-# released. Runs alone as "Tests" (started by hand, or `.githooks/ci-tests`
-# before a push: what this Mac can't run, Linux's and Windows' tests), and
-# inside the release run (build.yml uses these same jobs). Never on a push.
+# Linux's and Windows' tests — nothing built for download, nothing
+# released. macOS's run on the Mac you work on, headless, before every push
+# (.githooks/pre-push), never here (the owner's call: GitHub's Macs are
+# scarce and would only repeat them). Runs alone as "Tests" (started by
+# hand, or `.githooks/ci-tests`), and inside the release run (build.yml uses
+# these same jobs). Never on a push.
 name: tests
 
 on:
@@ -9,7 +11,7 @@ on:
   workflow_call:
 
 jobs:
-  # The unit tests, and on macOS and Linux the UI walkthroughs too
+  # The unit tests, and on Linux the UI walkthroughs too
   # (`headless.rs`: real shells, simulated keys and clicks, screenshots), as
   # AGENTS.md runs them locally. Windows runs what's built for it (the
   # walkthroughs need a Unix shell yet). Each system in two halves, side by
@@ -23,10 +25,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        name: [macOS, Windows, Linux]
+        name: [Windows, Linux]
         half: [{ part: 0, label: 1/2 }, { part: 1, label: 2/2 }]
         include:
-          - { name: macOS, os: macos-latest }
           - { name: Windows, os: windows-latest }
           - { name: Linux, os: ubuntu-22.04 }
     defaults:

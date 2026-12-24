@@ -37,7 +37,8 @@ jobs:
           echo "builds=$builds" >> "$GITHUB_OUTPUT"
           echo "mac=true" >> "$GITHUB_OUTPUT"
 
-  # Every test on every system: tests.yml, the same jobs "Tests" runs alone.
+  # Linux's and Windows' tests: tests.yml, the same jobs "Tests" runs alone
+  # (macOS's ran on the Mac that pushed, before the push).
   test:
     uses: ./.github/workflows/tests.yml
 

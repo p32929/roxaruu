@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Every system's tests on GitHub (what this machine can't run: Linux's and
-# Windows' too), for the branch you're on, pushed first, and followed here:
+# Linux's and Windows' tests on GitHub (macOS's run here, before a push),
+# for the branch you're on, pushed first, and followed here:
 # each job's tests as it finishes, why any failed. Builds nothing to
 # download and releases nothing (`.githooks/release` does). Exits 0 if all
 # passed.
