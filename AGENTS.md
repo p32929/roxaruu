@@ -264,7 +264,8 @@ Roxaruu runs everywhere VS Code does, every feature on every system.
 - Tests run where you work; CI runs only when started by hand, and then it
   releases: with `git config core.hooksPath .githooks` (once per clone),
   `pre-push` runs this system's whole suite (above) here and stops the push
-  on a failure. The other two systems' tests run on GitHub:
+  on a failure (`ROXARUU_NO_TESTS=1 git push` skips it: only when the owner
+  asks). The other two systems' tests run on GitHub:
   `.githooks/ci-tests` (`tests.yml`, "Tests": every system's tests, nothing
   built to download, nothing released; about 5 minutes) — before merging to
   master, once the owner says yes (pushed to `dev`, the working branch, first: CI
