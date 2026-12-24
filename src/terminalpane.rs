@@ -662,24 +662,22 @@ impl TerminalPane {
     /// A file at a visible cell, `file:line[:col]` (a compiler's error, a
     /// stack trace) or a path on its own, naming a file that exists
     /// (relative to the terminal's folder): the file, its line and column
-    /// (from 1) if given, and the cells it covers on that row.
-    pub fn file_at(&self, row: u16, col: u16) -> Option<(PathBuf, Option<LineCol>, std::ops::Range<u16>)> {
+    /// (from 1) if given, and the cells it covers on each row it runs over.
+    pub fn file_at(&self, row: u16, col: u16) -> Option<(PathBuf, Option<LineCol>, RowSpans)> {
         let screen = self.screen();
         let (rows, cols) = screen.size();
         if row >= rows || col >= cols {
             return None;
         }
         let (joined, row_ranges) = wrapped_line(&screen, row);
-        let range = row_ranges.into_iter().find(|(r, _)| *r == row)?.1;
-        let (span, path, at) = file_span_at(&joined, range.start + col as usize)?;
+        let start = row_ranges.iter().find(|(r, _)| *r == row)?.1.start;
+        let (span, path, at) = file_span_at(&joined, start + col as usize)?;
         let path = crate::config::expand_home(&path);
         let path = if path.is_absolute() { path } else { self.dir.join(path) };
         if !path.is_file() {
             return None;
         }
-        let start = span.start.max(range.start) - range.start;
-        let end = span.end.min(range.end) - range.start;
-        Some((path, at, start as u16..end as u16))
+        Some((path, at, span_rows(&row_ranges, &span)))
     }
 
     /// The tab label: the folder, plus the running command when one is active.
@@ -1870,6 +1868,34 @@ pub fn urls_on_screen(screen: &vt100::Screen) -> Vec<String> {
     out
 }
 
+/// The cells, row by row, of the one link at `(row, col)`: a wrapped link
+/// underlines on every row it runs over, not just the one under the pointer.
+pub fn url_rows_at(screen: &vt100::Screen, row: u16, col: u16) -> RowSpans {
+    if row >= screen.size().0 {
+        return Vec::new();
+    }
+    let (joined, row_ranges) = wrapped_line(screen, row);
+    let Some(at) = row_ranges.iter().find(|(r, _)| *r == row).map(|(_, r)| r.start + col as usize) else {
+        return Vec::new();
+    };
+    all_url_spans(&joined)
+        .into_iter()
+        .find(|s| s.contains(&at))
+        .map(|span| span_rows(&row_ranges, &span))
+        .unwrap_or_default()
+}
+
+/// A span of a joined line, as the cells it covers on each of its rows.
+fn span_rows(rows: &[(u16, std::ops::Range<usize>)], span: &std::ops::Range<usize>) -> RowSpans {
+    rows.iter()
+        .filter_map(|(r, range)| {
+            let start = span.start.max(range.start);
+            let end = span.end.min(range.end);
+            (start < end).then(|| (*r, (start - range.start) as u16..(end - range.start) as u16))
+        })
+        .collect()
+}
+
 pub fn url_cols_in_row(screen: &vt100::Screen, row: u16) -> Vec<std::ops::Range<u16>> {
     let (rows, _) = screen.size();
     if row >= rows {
@@ -1895,6 +1921,9 @@ pub fn url_cols_in_row(screen: &vt100::Screen, row: u16) -> Vec<std::ops::Range<
 
 /// A file's line and column, from 1.
 pub type LineCol = (usize, usize);
+
+/// The cells a link or path covers, row by row.
+pub type RowSpans = Vec<(u16, std::ops::Range<u16>)>;
 
 /// The `path:line[:col]`, or path on its own (with a `/`), covering char
 /// `at` in `line`: its char span, the path as written, and its line and
@@ -2491,6 +2520,29 @@ mod tests {
         assert!(!p.screen().row_wrapped(0), "hard breaks, not soft wrap");
         assert_eq!(urls_on_screen(p.screen()), [LONG]);
         assert_eq!(url_cols_in_row(p.screen(), 2), vec![0..40]);
+    }
+
+    /// Hovering any row of a wrapped link underlines all of its rows (the
+    /// hover drew only the row under the pointer), soft-wrapped or broken by
+    /// the program; and nothing on a row that only follows it.
+    #[test]
+    fn hovering_a_wrapped_link_underlines_every_row_of_it() {
+        let rows = (LONG.len() as u16).div_ceil(40);
+        let whole: Vec<_> = (0..rows).map(|r| (r, 0..if r + 1 < rows { 40 } else { LONG.len() as u16 - 40 * r })).collect();
+        let mut soft = vt100::Parser::new(8, 40, 0);
+        soft.process(format!("{LONG}\r\nafter\r\n").as_bytes());
+        let mut hard = vt100::Parser::new(8, 40, 0);
+        for chunk in LONG.as_bytes().chunks(40) {
+            hard.process(chunk);
+            hard.process(b"\r\n");
+        }
+        hard.process(b"after\r\n");
+        for p in [&soft, &hard] {
+            for r in 0..rows {
+                assert_eq!(url_rows_at(p.screen(), r, 3), whole, "hovering row {r}");
+            }
+            assert!(url_rows_at(p.screen(), rows, 1).is_empty(), "the line after isn't the link");
+        }
     }
 
     #[test]

@@ -5353,14 +5353,14 @@ impl App {
             .into_iter()
             .filter_map(|(at, held)| Some((at?, held)))
         {
-            let file_span = file_here.as_ref().map(|f| f.2.clone());
-            let Some(span) = crate::terminalpane::url_cols_in_row(&screen, r)
-                .into_iter()
-                .find(|s| s.contains(&col))
-                .or(file_span)
-            else {
+            // Every row the link runs over, not only the one under the pointer.
+            let mut spans = crate::terminalpane::url_rows_at(&screen, r, col);
+            if spans.is_empty() {
+                spans = file_here.as_ref().map(|f| f.2.clone()).unwrap_or_default();
+            }
+            if spans.is_empty() {
                 continue;
-            };
+            }
             let what = match &file_here {
                 Some((path, at, _)) => {
                     let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
@@ -5372,13 +5372,17 @@ impl App {
                 }
                 None => format!("{link_mod_key}-click to open this link{all_links}"),
             };
-            let y = inner.top() + (r + 1) as f32 * row_h - 2.0;
-            let xs =
-                inner.left() + span.start as f32 * char_w..=inner.left() + span.end as f32 * char_w;
-            if held {
-                p.hline(xs, y, Stroke::new(1.5, c.accent));
+            let stroke = if held {
+                Stroke::new(1.5, c.accent)
             } else {
-                p.hline(xs, y, Stroke::new(1.0, c.accent.gamma_multiply(0.45)));
+                Stroke::new(1.0, c.accent.gamma_multiply(0.45))
+            };
+            for (row, span) in &spans {
+                let y = inner.top() + (row + 1) as f32 * row_h - 2.0;
+                let xs = inner.left() + span.start as f32 * char_w..=inner.left() + span.end as f32 * char_w;
+                p.hline(xs, y, stroke);
+            }
+            if !held {
                 if ui.input(|i| i.pointer.time_since_last_movement()) > 0.4 {
                     egui::Tooltip::always_open(
                         ui.ctx().clone(),
